@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/responsive.dart';
 import '../../models/message.dart';
 import '../../models/session.dart';
 import '../../widgets/status_pill.dart';
@@ -19,8 +21,6 @@ class _ChatScreenState extends State<ChatScreen> {
   late Timer _ticker;
   late Duration _remaining;
 
-  // Placeholder conversation — Phase 2/4 replace this with messages
-  // decrypted from real transport packets.
   final List<ChatMessage> _messages = [
     ChatMessage(
       messageId: '1',
@@ -102,8 +102,13 @@ class _ChatScreenState extends State<ChatScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.session.name,
-                style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              widget.session.name,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontSize: Responsive.adaptiveFontSize(context, 16),
+                  ),
+              overflow: TextOverflow.ellipsis,
+            ),
             Text(
               expired ? 'Session expired' : 'Expires in ${_fmt(_remaining)}',
               style: AppFonts.mono.copyWith(
@@ -115,14 +120,14 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         actions: [
           const Padding(
-            padding: EdgeInsets.only(right: 8),
+            padding: EdgeInsets.only(right: 4),
             child: Center(
-              child: ConnectionStatusPill(
-                  state: NearbyState.authenticated),
+              child: ConnectionStatusPill(state: NearbyState.authenticated),
             ),
           ),
           IconButton(
             icon: const Icon(Icons.group_outlined),
+            tooltip: 'Participants',
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => ParticipantsScreen(session: widget.session),
@@ -131,69 +136,83 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: _messages.length,
-              itemBuilder: (context, i) => _MessageBubble(
-                message: _messages[i],
-              ),
-            ),
-          ),
-          if (expired)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              color: AppColors.danger.withValues(alpha: 0.12),
-              child: Text(
-                'This session has expired. Messages can no longer be sent.',
-                textAlign: TextAlign.center,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium
-                    ?.copyWith(color: AppColors.danger),
-              ),
-            )
-          else
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.attach_file,
-                          color: AppColors.textMuted),
-                      onPressed: () {},
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: Responsive.maxContentWidth(context),
+                  ),
+                  child: ListView.builder(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 12),
+                    itemCount: _messages.length,
+                    itemBuilder: (context, i) => _MessageBubble(
+                      message: _messages[i],
                     ),
-                    Expanded(
-                      child: AutofillGroup(
-                        child: TextField(
-                          controller: _inputController,
-                          style: Theme.of(context).textTheme.bodyLarge,
-                          decoration: const InputDecoration(
-                            hintText: 'Message',
-                          ),
-                          onSubmitted: (_) => _send(),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton.filled(
-                      icon: const Icon(Icons.arrow_upward),
-                      style: IconButton.styleFrom(
-                        backgroundColor: AppColors.signal,
-                        foregroundColor: Colors.black,
-                      ),
-                      onPressed: _send,
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-        ],
+            if (expired)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                color: AppColors.danger.withValues(alpha: 0.12),
+                child: Text(
+                  'This session has expired. Messages can no longer be sent.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyMedium
+                      ?.copyWith(color: AppColors.danger),
+                ),
+              )
+            else
+              Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: Responsive.maxContentWidth(context),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.attach_file,
+                              color: AppColors.textMuted),
+                          onPressed: () {},
+                        ),
+                        Expanded(
+                          child: AutofillGroup(
+                            child: TextField(
+                              controller: _inputController,
+                              style: Theme.of(context).textTheme.bodyLarge,
+                              decoration: const InputDecoration(
+                                hintText: 'Message',
+                              ),
+                              onSubmitted: (_) => _send(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton.filled(
+                          icon: const Icon(Icons.arrow_upward),
+                          style: IconButton.styleFrom(
+                            backgroundColor: AppColors.signal,
+                            foregroundColor: Colors.black,
+                          ),
+                          onPressed: _send,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -206,16 +225,21 @@ class _MessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final me = message.isMe;
+    final screenWidth = MediaQuery.of(context).size.width;
+    final maxBubbleWidth = min(screenWidth * 0.78, 500.0);
+
     return Align(
       alignment: me ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.75,
+          maxWidth: maxBubbleWidth,
         ),
         decoration: BoxDecoration(
-          color: me ? AppColors.signal.withValues(alpha: 0.16) : AppColors.surface,
+          color: me
+              ? AppColors.signal.withValues(alpha: 0.16)
+              : AppColors.surface,
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(14),
             topRight: const Radius.circular(14),

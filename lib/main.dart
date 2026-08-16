@@ -6,6 +6,7 @@ import 'screens/home/home_screen.dart';
 import 'screens/session/create_session_screen.dart';
 import 'screens/session/join_session_screen.dart';
 import 'screens/settings/settings_screen.dart';
+import 'screens/telemetry/telemetry_screen.dart';
 
 void main() {
   runApp(const NexusChatApp());
@@ -29,9 +30,7 @@ class NexusChatApp extends StatelessWidget {
         AppRoutes.createSession: (_) => const CreateSessionScreen(),
         AppRoutes.joinSession: (_) => const JoinSessionScreen(),
         AppRoutes.settings: (_) => const SettingsScreen(),
-        // AppRoutes.qrInvite and AppRoutes.chat are pushed directly with
-        // MaterialPageRoute since they need a ChatSession argument that
-        // doesn't exist until a session is actually created/joined.
+        AppRoutes.telemetry: (_) => const TelemetryScreen(),
       },
     );
   }

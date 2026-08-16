@@ -40,4 +40,5 @@ class AppRoutes {
   static const chat = '/chat';
   static const participants = '/participants';
   static const settings = '/settings';
+  static const telemetry = '/telemetry';
 }

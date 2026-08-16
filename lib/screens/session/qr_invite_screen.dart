@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/responsive.dart';
 import '../../models/session.dart';
 import '../../widgets/signal_chip.dart';
 import '../chat/chat_screen.dart';
@@ -48,10 +50,6 @@ class _QrInviteScreenState extends State<QrInviteScreen> {
     return parts.join(':');
   }
 
-  /// The QR encodes only what's needed to *identify and authenticate* the
-  /// invite — never message content. `pk` / `sig` are placeholders here;
-  /// Phase 4 (encryption module) fills these with the real ephemeral
-  /// public key and signature.
   String get _qrPayload => jsonEncode({
         'v': AppConstants.protocolVersion,
         'sid': widget.session.sessionId,
@@ -66,32 +64,37 @@ class _QrInviteScreenState extends State<QrInviteScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.session.name)),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
+        child: ResponsiveBody(
           child: Column(
             children: [
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: QrImageView(
-                  data: _qrPayload,
-                  version: QrVersions.auto,
-                  size: 220,
-                  backgroundColor: Colors.white,
-                ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final qrSize = min(constraints.maxWidth * 0.65, 210.0);
+                  return Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: QrImageView(
+                      data: _qrPayload,
+                      version: QrVersions.auto,
+                      size: qrSize,
+                      backgroundColor: Colors.white,
+                    ),
+                  );
+                },
               ),
-              const SizedBox(height: 24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              const SizedBox(height: 20),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 10,
+                runSpacing: 8,
                 children: [
                   SignalChip(
                     label: 'Session ID',
                     value: widget.session.sessionId,
                   ),
-                  const SizedBox(width: 10),
                   SignalChip(
                     label: 'Join code',
                     value: widget.session.joinCode,
@@ -99,30 +102,33 @@ class _QrInviteScreenState extends State<QrInviteScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               SignalChip(
                 label: 'Expires in',
                 value: _fmt(_remaining),
                 accent: AppColors.amber,
                 pulse: true,
               ),
-              const Spacer(),
+              const SizedBox(height: 24),
               Text(
                 'Anyone who scans this or enters the code must still be '
                 'approved by you before they can see any messages.',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.of(context).pushReplacement(
-                    MaterialPageRoute(
-                      builder: (_) => ChatScreen(session: widget.session),
-                    ),
-                  );
-                },
-                child: const Text('Enter session'),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.of(context).pushReplacement(
+                      MaterialPageRoute(
+                        builder: (_) => ChatScreen(session: widget.session),
+                      ),
+                    );
+                  },
+                  child: const Text('Enter session'),
+                ),
               ),
             ],
           ),

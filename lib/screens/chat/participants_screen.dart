@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/responsive.dart';
 import '../../models/session.dart';
 
 class ParticipantsScreen extends StatelessWidget {
   final ChatSession session;
   const ParticipantsScreen({super.key, required this.session});
 
-  // Placeholder roster — Phase 3 wires this to real join requests.
   static final _participants = [
     Participant(
       deviceId: 'dev-me',
@@ -49,20 +49,25 @@ class ParticipantsScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text('${_participants.length} in ${session.name}'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (pending.isNotEmpty) ...[
-            Text('PENDING APPROVAL',
-                style: Theme.of(context).textTheme.labelSmall),
-            const SizedBox(height: 8),
-            ...pending.map((p) => _PendingTile(participant: p)),
-            const SizedBox(height: 20),
-          ],
-          Text('VERIFIED', style: Theme.of(context).textTheme.labelSmall),
-          const SizedBox(height: 8),
-          ...verified.map((p) => _ParticipantTile(participant: p)),
-        ],
+      body: SafeArea(
+        child: ResponsiveBody(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (pending.isNotEmpty) ...[
+                Text('PENDING APPROVAL',
+                    style: Theme.of(context).textTheme.labelSmall),
+                const SizedBox(height: 8),
+                ...pending.map((p) => _PendingTile(participant: p)),
+                const SizedBox(height: 20),
+              ],
+              Text('VERIFIED PARTICIPANTS',
+                  style: Theme.of(context).textTheme.labelSmall),
+              const SizedBox(height: 8),
+              ...verified.map((p) => _ParticipantTile(participant: p)),
+            ],
+          ),
+        ),
       ),
     );
   }
