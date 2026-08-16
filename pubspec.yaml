@@ -1,0 +1,50 @@
+name: nexus_chat
+description: >
+  BLUETOOTH CHAT — Secure Offline Bluetooth Messaging System.
+
+  Privacy-first, temporary-session, encrypted nearby-device chat.
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.6
+
+  # UI / fonts
+  google_fonts: ^6.2.1
+
+  # QR invitation
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^5.1.1
+
+  # Local persistence (encrypted session/message store — wired up in Phase 3/4)
+  sqflite: ^2.3.3
+  path_provider: ^2.1.3
+
+  # Secure key storage (Android Keystore / iOS Keychain)
+  flutter_secure_storage: ^9.2.2
+
+  # Cryptography (X25519 key agreement, AES-256-GCM / ChaCha20-Poly1305 AEAD)
+  cryptography: ^2.7.0
+
+  # State management
+  provider: ^6.1.2
+
+  # Nearby/Bluetooth transport — wired up in Phase 2
+  # nearby_connections: ^4.3.0   # Android only, uncomment when transport layer is built
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+
+dependency_overrides:
+  path_provider_foundation: 2.4.0
+
