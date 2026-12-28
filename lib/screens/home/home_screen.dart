@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
+import '../../providers/session_provider.dart';
 import '../../widgets/device_telemetry_card.dart';
+import '../chat/chat_screen.dart';
+import '../session/qr_invite_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -10,6 +14,7 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isWide = MediaQuery.of(context).size.width >= 600;
+    final activeSession = context.watch<SessionProvider>().activeSession;
 
     return Scaffold(
       appBar: AppBar(
@@ -109,35 +114,92 @@ class HomeScreen extends StatelessWidget {
               Text('NEARBY SESSIONS',
                   style: Theme.of(context).textTheme.labelSmall),
               const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 28),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.surface.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.divider),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.sensors,
-                        color: AppColors.textFaint, size: 32),
-                    const SizedBox(height: 10),
-                    Text(
-                      'No active sessions detected nearby',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Compatible with Oppo F27, Oppo A, Vivo, POCO, iOS & Windows',
-                      style: AppFonts.mono.copyWith(
-                        fontSize: 10,
-                        color: AppColors.textFaint,
+              if (activeSession != null && !activeSession.isExpired)
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ChatScreen(session: activeSession),
                       ),
                     ),
-                  ],
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: AppColors.signal.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(Icons.lock_outline,
+                                color: AppColors.signal),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  activeSession.name,
+                                  style: Theme.of(context).textTheme.titleMedium,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${activeSession.sessionId} · Tap to resume encrypted room',
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.qr_code_2,
+                                color: AppColors.crypto),
+                            tooltip: 'Show QR invite',
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    QrInviteScreen(session: activeSession),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 28),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.surface.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.divider),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.sensors,
+                          color: AppColors.textFaint, size: 32),
+                      const SizedBox(height: 10),
+                      Text(
+                        'No active sessions detected nearby',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Compatible with Oppo F27, Oppo A, Vivo, POCO, iOS & Windows',
+                        style: AppFonts.mono.copyWith(
+                          fontSize: 10,
+                          color: AppColors.textFaint,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
             ],
           ),
         ),

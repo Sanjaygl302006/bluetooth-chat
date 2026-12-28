@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../../models/message.dart';
 import '../../models/session.dart';
+import '../../providers/session_provider.dart';
 import '../../widgets/status_pill.dart';
 import 'participants_screen.dart';
 
@@ -18,42 +20,22 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   final _inputController = TextEditingController();
+  final _scrollController = ScrollController();
   late Timer _ticker;
   late Duration _remaining;
-
-  final List<ChatMessage> _messages = [
-    ChatMessage(
-      messageId: '1',
-      senderDeviceId: 'dev-anita',
-      senderName: 'Anita',
-      isMe: false,
-      timestamp: DateTime.now().subtract(const Duration(minutes: 4)),
-      plaintext: 'Joined — can everyone see this?',
-    ),
-    ChatMessage(
-      messageId: '2',
-      senderDeviceId: 'dev-me',
-      senderName: 'You',
-      isMe: true,
-      timestamp: DateTime.now().subtract(const Duration(minutes: 3)),
-      plaintext: 'Loud and clear 👋',
-    ),
-    ChatMessage(
-      messageId: '3',
-      senderDeviceId: 'dev-rahul',
-      senderName: 'Rahul',
-      isMe: false,
-      timestamp: DateTime.now().subtract(const Duration(minutes: 1)),
-      plaintext: 'Notes from today\'s lecture, sharing the PDF after this.',
-    ),
-  ];
 
   @override
   void initState() {
     super.initState();
     _remaining = widget.session.remaining;
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      setState(() => _remaining = widget.session.remaining);
+      final next = widget.session.remaining;
+      if (mounted) {
+        setState(() => _remaining = next);
+      }
+      if (next == Duration.zero) {
+        _ticker.cancel();
+      }
     });
   }
 
@@ -61,6 +43,7 @@ class _ChatScreenState extends State<ChatScreen> {
   void dispose() {
     _ticker.cancel();
     _inputController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -76,26 +59,83 @@ class _ChatScreenState extends State<ChatScreen> {
     return parts.join(':');
   }
 
-  void _send() {
-    final text = _inputController.text.trim();
+  Future<void> _send({MessageType type = MessageType.text, String? override}) async {
+    final text = (override ?? _inputController.text).trim();
     if (text.isEmpty) return;
-    setState(() {
-      _messages.add(ChatMessage(
-        messageId: DateTime.now().microsecondsSinceEpoch.toString(),
-        senderDeviceId: 'dev-me',
-        senderName: 'You',
-        isMe: true,
-        timestamp: DateTime.now(),
-        plaintext: text,
-        state: DeliveryState.sent,
-      ));
+
+    if (override == null) {
       _inputController.clear();
+    }
+    await context.read<SessionProvider>().sendMessage(text, type: type);
+
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
     });
+  }
+
+  void _showAttachSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('ENCRYPTED ATTACHMENT',
+                  style: Theme.of(ctx).textTheme.labelSmall),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const Icon(Icons.description_outlined,
+                    color: AppColors.signal),
+                title: const Text('Share encrypted document note'),
+                subtitle: const Text('Sends an AES-256-GCM tagged file marker'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _send(
+                    type: MessageType.file,
+                    override: '[File] lecture_notes_encrypted.pdf',
+                  );
+                },
+              ),
+              ListTile(
+                leading:
+                    const Icon(Icons.image_outlined, color: AppColors.crypto),
+                title: const Text('Share encrypted image marker'),
+                subtitle: const Text('Sends an ephemeral image reference'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _send(
+                    type: MessageType.image,
+                    override: '[Image] whiteboard_capture.png',
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final expired = _remaining == Duration.zero;
+    final provider = context.watch<SessionProvider>();
+    final messages = provider.messages;
+    final pendingCount = provider.pendingCount;
 
     return Scaffold(
       appBar: AppBar(
@@ -119,20 +159,49 @@ class _ChatScreenState extends State<ChatScreen> {
           ],
         ),
         actions: [
-          const Padding(
-            padding: EdgeInsets.only(right: 4),
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
             child: Center(
-              child: ConnectionStatusPill(state: NearbyState.authenticated),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.group_outlined),
-            tooltip: 'Participants',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => ParticipantsScreen(session: widget.session),
+              child: ConnectionStatusPill(
+                state: expired
+                    ? NearbyState.disconnected
+                    : NearbyState.authenticated,
               ),
             ),
+          ),
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.group_outlined),
+                tooltip: 'Participants',
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ParticipantsScreen(session: widget.session),
+                  ),
+                ),
+              ),
+              if (pendingCount > 0)
+                Positioned(
+                  right: 8,
+                  top: 8,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                      color: AppColors.amber,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      '$pendingCount',
+                      style: AppFonts.mono.copyWith(
+                        fontSize: 9,
+                        color: Colors.black,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ],
       ),
@@ -145,14 +214,22 @@ class _ChatScreenState extends State<ChatScreen> {
                   constraints: BoxConstraints(
                     maxWidth: Responsive.maxContentWidth(context),
                   ),
-                  child: ListView.builder(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
-                    itemCount: _messages.length,
-                    itemBuilder: (context, i) => _MessageBubble(
-                      message: _messages[i],
-                    ),
-                  ),
+                  child: messages.isEmpty
+                      ? Center(
+                          child: Text(
+                            'No messages yet. Everything sent here is encrypted.',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        )
+                      : ListView.builder(
+                          controller: _scrollController,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 12),
+                          itemCount: messages.length,
+                          itemBuilder: (context, i) => _MessageBubble(
+                            message: messages[i],
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -183,7 +260,8 @@ class _ChatScreenState extends State<ChatScreen> {
                         IconButton(
                           icon: const Icon(Icons.attach_file,
                               color: AppColors.textMuted),
-                          onPressed: () {},
+                          tooltip: 'Attach encrypted item',
+                          onPressed: _showAttachSheet,
                         ),
                         Expanded(
                           child: AutofillGroup(
@@ -204,7 +282,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             backgroundColor: AppColors.signal,
                             foregroundColor: Colors.black,
                           ),
-                          onPressed: _send,
+                          onPressed: () => _send(),
                         ),
                       ],
                     ),
@@ -263,7 +341,8 @@ class _MessageBubble extends StatelessWidget {
                     ),
               ),
             if (!me) const SizedBox(height: 2),
-            Text(message.plaintext, style: Theme.of(context).textTheme.bodyLarge),
+            Text(message.plaintext,
+                style: Theme.of(context).textTheme.bodyLarge),
             const SizedBox(height: 4),
             Text(
               '${message.timestamp.hour.toString().padLeft(2, '0')}:'

@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../../models/session.dart';
+import '../../providers/session_provider.dart';
 import '../../widgets/signal_chip.dart';
 import '../chat/chat_screen.dart';
 
@@ -22,13 +25,31 @@ class QrInviteScreen extends StatefulWidget {
 class _QrInviteScreenState extends State<QrInviteScreen> {
   late Timer _ticker;
   late Duration _remaining;
+  late final String _qrPayload;
 
   @override
   void initState() {
     super.initState();
     _remaining = widget.session.remaining;
+    final providerPayload = context.read<SessionProvider>().qrPayload;
+    _qrPayload = providerPayload ??
+        jsonEncode({
+          'v': AppConstants.protocolVersion,
+          'sid': widget.session.sessionId,
+          'exp': widget.session.expiresAt.toIso8601String(),
+          'pk': 'ephemeral-pubkey-fallback',
+          'nonce': DateTime.now().microsecondsSinceEpoch.toRadixString(16),
+          'sig': 'signature-fallback',
+        });
+
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      setState(() => _remaining = widget.session.remaining);
+      final next = widget.session.remaining;
+      if (mounted) {
+        setState(() => _remaining = next);
+      }
+      if (next == Duration.zero) {
+        _ticker.cancel();
+      }
     });
   }
 
@@ -50,14 +71,16 @@ class _QrInviteScreenState extends State<QrInviteScreen> {
     return parts.join(':');
   }
 
-  String get _qrPayload => jsonEncode({
-        'v': AppConstants.protocolVersion,
-        'sid': widget.session.sessionId,
-        'exp': widget.session.expiresAt.toIso8601String(),
-        'pk': 'ephemeral-pubkey-placeholder',
-        'nonce': DateTime.now().microsecondsSinceEpoch.toRadixString(16),
-        'sig': 'signature-placeholder',
-      });
+  Future<void> _copyValue(String label, String value) async {
+    await Clipboard.setData(ClipboardData(text: value));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('$label copied to clipboard'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -91,14 +114,22 @@ class _QrInviteScreenState extends State<QrInviteScreen> {
                 spacing: 10,
                 runSpacing: 8,
                 children: [
-                  SignalChip(
-                    label: 'Session ID',
-                    value: widget.session.sessionId,
+                  GestureDetector(
+                    onTap: () =>
+                        _copyValue('Session ID', widget.session.sessionId),
+                    child: SignalChip(
+                      label: 'Session ID',
+                      value: widget.session.sessionId,
+                    ),
                   ),
-                  SignalChip(
-                    label: 'Join code',
-                    value: widget.session.joinCode,
-                    accent: AppColors.crypto,
+                  GestureDetector(
+                    onTap: () =>
+                        _copyValue('Join code', widget.session.joinCode),
+                    child: SignalChip(
+                      label: 'Join code',
+                      value: widget.session.joinCode,
+                      accent: AppColors.crypto,
+                    ),
                   ),
                 ],
               ),
@@ -106,13 +137,15 @@ class _QrInviteScreenState extends State<QrInviteScreen> {
               SignalChip(
                 label: 'Expires in',
                 value: _fmt(_remaining),
-                accent: AppColors.amber,
-                pulse: true,
+                accent: _remaining == Duration.zero
+                    ? AppColors.danger
+                    : AppColors.amber,
+                pulse: _remaining != Duration.zero,
               ),
               const SizedBox(height: 24),
               Text(
                 'Anyone who scans this or enters the code must still be '
-                'approved by you before they can see any messages.',
+                'approved by you before they can see any messages. Tap a chip to copy.',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium,
               ),

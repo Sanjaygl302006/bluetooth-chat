@@ -45,4 +45,20 @@ class Participant {
     required this.status,
     required this.joinedAt,
   });
+
+  Participant copyWith({
+    String? deviceId,
+    String? displayName,
+    ParticipantRole? role,
+    ParticipantStatus? status,
+    DateTime? joinedAt,
+  }) {
+    return Participant(
+      deviceId: deviceId ?? this.deviceId,
+      displayName: displayName ?? this.displayName,
+      role: role ?? this.role,
+      status: status ?? this.status,
+      joinedAt: joinedAt ?? this.joinedAt,
+    );
+  }
 }

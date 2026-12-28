@@ -1,9 +1,9 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
-import '../../models/session.dart';
+import '../../providers/session_provider.dart';
 import 'qr_invite_screen.dart';
 
 class CreateSessionScreen extends StatefulWidget {
@@ -17,6 +17,7 @@ class _CreateSessionScreenState extends State<CreateSessionScreen> {
   final _nameController = TextEditingController();
   int _durationMinutes = 30;
   int _maxParticipants = AppConstants.participantLimitOptions.first;
+  bool _creating = false;
 
   @override
   void dispose() {
@@ -32,36 +33,25 @@ class _CreateSessionScreenState extends State<CreateSessionScreen> {
         : '${hours.toStringAsFixed(1)} hr';
   }
 
-  String _generateSessionId() {
-    const chars = 'ABCDEF0123456789';
-    final rnd = Random.secure();
-    final suffix =
-        List.generate(6, (_) => chars[rnd.nextInt(chars.length)]).join();
-    return 'NXC-$suffix';
-  }
+  Future<void> _createSession() async {
+    if (_creating) return;
+    setState(() => _creating = true);
 
-  String _generateJoinCode() {
-    final rnd = Random.secure();
-    return List.generate(6, (_) => rnd.nextInt(10)).join();
-  }
-
-  void _createSession() {
-    final name = _nameController.text.trim().isEmpty
-        ? 'Untitled session'
-        : _nameController.text.trim();
-    final now = DateTime.now();
-    final session = ChatSession(
-      sessionId: _generateSessionId(),
-      name: name,
-      joinCode: _generateJoinCode(),
-      createdAt: now,
-      expiresAt: now.add(Duration(minutes: _durationMinutes)),
-      maxParticipants: _maxParticipants,
-    );
-
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => QrInviteScreen(session: session)),
-    );
+    try {
+      final session = await context.read<SessionProvider>().createSession(
+            name: _nameController.text,
+            durationMinutes: _durationMinutes,
+            maxParticipants: _maxParticipants,
+          );
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => QrInviteScreen(session: session)),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _creating = false);
+      }
+    }
   }
 
   @override
@@ -162,8 +152,17 @@ class _CreateSessionScreenState extends State<CreateSessionScreen> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: _createSession,
-                  child: const Text('Create session'),
+                  onPressed: _creating ? null : _createSession,
+                  child: _creating
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.black,
+                          ),
+                        )
+                      : const Text('Create session'),
                 ),
               ),
             ],

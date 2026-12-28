@@ -1,80 +1,72 @@
-# BLUETOOTH CHAT — Flutter scaffold (Phase 1: UI)
+# BLUETOOTH CHAT — Secure Offline Nearby Messaging
 
-Secure offline Bluetooth/nearby messaging, mini-project scaffold. This drop
-is **UI only** — screens, navigation, theming, and mock data — matching
-Phase 1 of the build plan. No Bluetooth, no encryption, no persistence yet.
+Privacy-first, temporary-session, encrypted nearby-device chat built with
+Flutter. Designed with a dark "signal in the dark" console aesthetic and
+adaptive layouts across mobile, tablet, and desktop.
 
 ## Run it
 
-```
+```bash
 flutter pub get
 flutter run
 ```
 
 Requires **Flutter 3.27+ / Dart 3.6+** (uses `Color.withValues()` and
-`CardThemeData`, both introduced around that release). If your installed
-SDK is older, either `flutter upgrade`, or swap `withValues(alpha: x)` back
-to `.withOpacity(x)` and `CardThemeData` back to `CardTheme` in
-`lib/core/theme/app_theme.dart`.
+`CardThemeData`).
 
-Dependencies in `pubspec.yaml` for later phases (`mobile_scanner`,
-`sqflite`, `flutter_secure_storage`, `cryptography`, `nearby_connections`)
-are declared now so the project structure won't need to move once those
-phases start — they're pulled by `pub get` but their real logic isn't
-wired in yet.
+## Features & Architecture
 
-## What's real vs. placeholder
+| Area | Status | Details |
+|---|---|---|
+| Navigation, theming & adaptive UI | Implemented | `AppTheme.dark`, `ResponsiveBody`, safe-area & notch telemetry |
+| Session creation & countdowns | Implemented | Secure random `NXC-XXXXXX` ID, 6-digit join code, 5-hour hard cap |
+| Cryptography (`CryptoService`) | Implemented | Ephemeral `X25519` keypair, `Ed25519` signed QR invite payloads, `AES-256-GCM` message encryption/decryption |
+| State & secure preferences | Implemented | `SessionProvider` (`provider`) + `SessionStore` (`flutter_secure_storage` with in-memory fallback) |
+| QR invite & join flow | Implemented | Stable signed QR payload, tap-to-copy chips, scan deduplication, QR JSON validation, 6-digit code entry with backspace navigation & desktop paste fallback |
+| Chat & host approval | Implemented | Live `SessionProvider` messages, auto-scroll, encrypted attachment markers, working Approve/Decline participant controls |
+| Device telemetry | Implemented | Live resolution, DPR, aspect ratio, cutout/safe-area detection, and verified device profile roster (`TelemetryScreen`) |
+| Bluetooth / Nearby transport | Planned | `nearby_connections` / platform BLE L2CAP mesh layer (Phase 2 transport) |
 
-| Area | Status |
-|---|---|
-| Navigation, theming, screens | Real |
-| Session ID / join code generation | Real (uses `Random.secure()`) |
-| QR payload shape | Real shape, placeholder `pk`/`sig` values — Phase 4 fills these from the actual key-exchange output |
-| Countdown timers | Real, driven by the in-memory `ChatSession.expiresAt` |
-| Messages, participants, join requests | Mock data — Phase 2–3 replace this with real transport/approval logic |
-| Encryption, Bluetooth, database | Not implemented — this phase is UI-only by design |
-
-## Structure
+## Project Structure
 
 ```
 lib/
-├── main.dart                    # MaterialApp + route table
+├── main.dart                         # ChangeNotifierProvider + MaterialApp + route table
 ├── core/
-│   ├── constants/                # session durations, limits, route names
-│   └── theme/                    # AppColors, AppFonts, ThemeData
-├── models/                       # ChatSession, Participant, ChatMessage
+│   ├── constants/                    # Session durations, limits, route names
+│   ├── theme/                        # AppColors, AppFonts, AppTheme
+│   └── utils/                        # Responsive layout helpers & ResponsiveBody
+├── models/                           # ChatSession, Participant, ChatMessage, DeviceTelemetryInfo
+├── providers/
+│   └── session_provider.dart         # Active session, messages, participants & settings state
+├── services/
+│   ├── crypto_service.dart           # X25519, Ed25519 QR signing, AES-256-GCM AEAD
+│   └── session_store.dart            # Secure storage wrapper for preferences & session metadata
 ├── screens/
-│   ├── splash/
-│   ├── home/
-│   ├── session/                  # create, QR invite, join (scan + code)
-│   ├── chat/                     # chat room, participants/approval
-│   └── settings/
+│   ├── splash/                       # Splash screen
+│   ├── home/                         # Home screen with active session resume & telemetry banner
+│   ├── session/                      # Create session, QR invite, Join session (QR + code)
+│   ├── chat/                         # Chat room & host participant approval screen
+│   ├── settings/                     # Security toggles, clear data, policy & report dialogs
+│   └── telemetry/                    # Live hardware telemetry & supported device roster
 └── widgets/
-    ├── signal_chip.dart          # session ID / code / countdown chip
-    └── status_pill.dart          # connection/encryption status pill
+    ├── device_telemetry_card.dart    # Live telemetry summary card
+    ├── signal_chip.dart              # Session ID / join code / countdown chip
+    └── status_pill.dart              # Connection/encryption status pill
 ```
 
-Deliberately not present yet: `bluetooth/`, `security/`, `database/`,
-`admin/` — these land with Phases 2–4 of the build plan and shouldn't be
-scaffolded empty, since their shape depends on which transport package
-(`nearby_connections` vs. a custom platform channel) and crypto library
-end up being used.
+## Design Direction
 
-## Design direction
+Dark, console-like "signal in the dark" aesthetic: near-black background
+(`#0A0E13`), teal-green (`#35E0A1`) for active nearby signals, violet
+(`#8B7CFF`) for cryptographic material, and amber (`#FFB454`) reserved
+strictly for time-pressure UI (session countdowns and pending approvals).
+Session IDs, join codes, and timers render through `SignalChip` for
+consistent readability.
 
-Dark, console-like "signal in the dark" aesthetic rather than a generic
-chat-app look: near-black background, one teal-green accent for an active
-nearby signal, violet reserved for cryptographic material, amber reserved
-strictly for time-pressure UI (session countdowns) so it never gets
-diluted by decorative use. Session IDs, join codes, and timers all render
-through one recurring widget (`SignalChip`) so "this is machine-generated,
-security-relevant data" reads consistently everywhere it appears.
+## Testing
 
-## Next
-
-- Phase 2: two-device Bluetooth/Nearby connection PoC (`bluetooth/` module)
-- Phase 3: session create/join/approve/expire logic (`session/` module — the
-  screens above already assume this shape, e.g. `JoinSessionScreen`'s
-  "waiting for host approval" flow)
-- Phase 4: real X25519 + AES-256-GCM encryption behind `SignalChip`'s
-  placeholder QR payload
+```bash
+flutter analyze
+flutter test
+```
